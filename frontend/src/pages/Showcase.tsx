@@ -196,7 +196,15 @@ export default function Showcase() {
                 <Button
                   variant="outline"
                   className="group rounded-full border-slate-200 bg-white px-4 font-semibold text-slate-900 shadow-sm transition-all hover:border-brand-teal/60 hover:bg-teal-50/40"
-                  onClick={() => navigate(user.role === 'TEACHER' ? '/teacher' : '/student')}
+                  onClick={() =>
+                    navigate(
+                      user.rolling_out_soon
+                        ? '/teacher-coming-soon'
+                        : user.role === 'TEACHER'
+                          ? '/teacher'
+                          : '/student',
+                    )
+                  }
                 >
                   <span className="h-2 w-2 rounded-full bg-brand-teal ring-4 ring-brand-teal/15" />
                   <span>Open {user.role === 'TEACHER' ? 'Teacher' : 'Student'} Workspace</span>

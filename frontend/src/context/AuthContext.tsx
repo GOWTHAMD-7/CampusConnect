@@ -12,6 +12,7 @@ interface RegisterPayload {
 interface AuthContextValue {
   user: AuthUser | null
   login: (username: string, password: string) => Promise<AuthUser>
+  loginWithGoogle: (credential: string, plan: 'student' | 'placement') => Promise<AuthUser>
   register: (payload: RegisterPayload) => Promise<AuthUser>
   logout: () => void
 }
@@ -28,6 +29,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     if (!response.ok) {
       throw new Error(await readApiError(response, 'Invalid username or password'))
+    }
+    const authUser = (await response.json()) as AuthUser
+    setStoredAuth(authUser)
+    setUser(authUser)
+    return authUser
+  }
+
+  const loginWithGoogle = async (
+    credential: string,
+    plan: 'student' | 'placement',
+  ): Promise<AuthUser> => {
+    const response = await apiFetch('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential, plan }),
+    })
+    if (!response.ok) {
+      throw new Error(await readApiError(response, 'Google sign-in failed'))
     }
     const authUser = (await response.json()) as AuthUser
     setStoredAuth(authUser)
@@ -55,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider value={{ user, login, loginWithGoogle, register, logout }}>
       {children}
     </AuthContext.Provider>
   )

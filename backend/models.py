@@ -12,6 +12,7 @@ class User(Base):
     display_name = Column(String(120), nullable=False)
     roll_number = Column(String(32), nullable=True)
     email = Column(String(160), nullable=True)
+    google_sub = Column(String(128), unique=True, index=True, nullable=True)
     role = Column(String(20), nullable=False, default="STUDENT")
     is_demo = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)

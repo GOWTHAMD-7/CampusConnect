@@ -13,4 +13,5 @@ PyPDF2==3.0.1
 pandas==2.2.3
 PyJWT==2.9.0
 bcrypt==4.2.1
+google-auth==2.43.0
 pytest==8.3.3

@@ -52,7 +52,7 @@ cors_origins_raw = os.getenv(
     "CORS_ALLOWED_ORIGINS",
     "http://localhost:3000,http://localhost:3001,http://localhost:5173,http://localhost:3004",
 )
-allowed_origins = [origin.strip() for origin in cors_origins_raw.split(",") if origin.strip()]
+allowed_origins = [origin.strip().rstrip("/") for origin in cors_origins_raw.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,

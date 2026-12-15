@@ -43,6 +43,7 @@ def ensure_schema_compatibility(target_engine=None) -> None:
         ("display_name", "VARCHAR(120) NOT NULL DEFAULT 'Student'"),
         ("roll_number", "VARCHAR(32)"),
         ("email", "VARCHAR(160)"),
+        ("google_sub", "VARCHAR(128)"),
         ("role", "VARCHAR(20) NOT NULL DEFAULT 'STUDENT'"),
         ("is_demo", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ]

@@ -14,6 +14,7 @@ const StudentSegmentation = lazy(() => import('./pages/StudentSegmentation'))
 const AlertManagement = lazy(() => import('./pages/AlertManagement'))
 const ResumeChecker = lazy(() => import('./pages/ResumeChecker'))
 const VoiceInterview = lazy(() => import('./pages/VoiceInterview'))
+const TeacherComingSoon = lazy(() => import('./pages/TeacherComingSoon'))
 
 function RouteFallback() {
   return (
@@ -102,6 +103,15 @@ function App() {
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
                   <AlertManagement />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/teacher-coming-soon"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER']}>
+                  <TeacherComingSoon />
                 </ProtectedRoute>
               }
             />

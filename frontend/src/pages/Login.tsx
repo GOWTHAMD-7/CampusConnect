@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, GraduationCap, ShieldCheck } from 'lucide-react'
 import BrandLogo from '@/components/BrandLogo'
+import GoogleSignInButton from '@/components/GoogleSignInButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/context/AuthContext'
@@ -62,7 +63,7 @@ const PLAN_DETAILS: Record<
 export default function Login() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { user, login, register } = useAuth()
+  const { user, login, loginWithGoogle, register } = useAuth()
 
   const initialPlan: PlanKey =
     searchParams.get('plan') === 'placement' ? 'placement' : 'student'
@@ -80,7 +81,14 @@ export default function Login() {
 
   useEffect(() => {
     if (user) {
-      navigate(user.role === 'TEACHER' ? '/teacher' : '/student', { replace: true })
+      navigate(
+        user.rolling_out_soon
+          ? '/teacher-coming-soon'
+          : user.role === 'TEACHER'
+            ? '/teacher'
+            : '/student',
+        { replace: true },
+      )
     }
   }, [user, navigate])
 
@@ -124,6 +132,29 @@ export default function Login() {
   }
 
   const plan = PLAN_DETAILS[activePlan]
+
+  const handleGoogleCredential = async (credential: string) => {
+    setError('')
+    setSlowWakeup(false)
+    setIsLoading(true)
+    const wakeupTimer = window.setTimeout(() => setSlowWakeup(true), 2200)
+    try {
+      const loggedIn = await loginWithGoogle(credential, activePlan)
+      navigate(
+        loggedIn.rolling_out_soon
+          ? '/teacher-coming-soon'
+          : loggedIn.role === 'TEACHER'
+            ? '/teacher'
+            : '/student',
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed')
+    } finally {
+      window.clearTimeout(wakeupTimer)
+      setSlowWakeup(false)
+      setIsLoading(false)
+    }
+  }
 
   return (
     <div className="relative flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-10 text-slate-900 selection:bg-brand-teal/20">
@@ -293,7 +324,7 @@ export default function Login() {
               </div>
             ) : (
               <div className="mb-5 rounded-xl border border-brand-teal/25 bg-teal-50/50 px-3.5 py-2.5 text-xs text-slate-700">
-                Faculty &amp; coordinator accounts are provisioned per campus room. Use{' '}
+                Faculty campus rooms are rolling out soon. Sign in with Google to check early access or open{' '}
                 <button
                   type="button"
                   onClick={() => navigate('/')}
@@ -301,9 +332,20 @@ export default function Login() {
                 >
                   Placement Demo
                 </button>{' '}
-                on the overview page for a sandbox preview.
+                for a full 10-student preview.
               </div>
             )}
+
+            <div className="mb-4 space-y-3">
+              <GoogleSignInButton onCredential={handleGoogleCredential} disabled={isLoading} />
+              <div className="relative flex items-center py-1">
+                <div className="grow border-t border-slate-200" />
+                <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  or with username
+                </span>
+                <div className="grow border-t border-slate-200" />
+              </div>
+            </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">

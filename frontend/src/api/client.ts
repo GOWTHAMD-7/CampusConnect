@@ -8,7 +8,10 @@ export interface AuthUser {
   display_name: string
   role: 'STUDENT' | 'TEACHER'
   roll_number?: string | null
+  email?: string | null
   is_demo?: boolean
+  auth_plan?: 'student' | 'placement'
+  rolling_out_soon?: boolean
 }
 
 export function getStoredAuth(): AuthUser | null {

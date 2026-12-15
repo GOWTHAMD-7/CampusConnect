@@ -614,3 +614,43 @@ def test_demo_vs_real_isolation_and_ephemeral_sandbox(client, monkeypatch):
     )
     assert reserved.status_code == 409
 
+
+def test_google_login_student_and_placement_rollout(client):
+    test_client, _ = client
+
+    fake_claims = {
+        "sub": "google-sub-12345",
+        "email": "ananya.dev@college.edu",
+        "email_verified": True,
+        "name": "Ananya R",
+    }
+    with patch("app.routes.auth._verify_google_id_token", return_value=fake_claims):
+        student_res = test_client.post(
+            "/api/auth/google",
+            json={"credential": "fake-google-id-token", "plan": "student"},
+        )
+        assert student_res.status_code == 200
+        s_data = student_res.json()
+        assert s_data["email"] == "ananya.dev@college.edu"
+        assert s_data["role"] == "STUDENT"
+        assert s_data["is_demo"] is False
+        assert s_data["rolling_out_soon"] is False
+        first_username = s_data["username"]
+
+        # Signing in under Placement Suite with Google authenticates and flags rollout screen
+        placement_res = test_client.post(
+            "/api/auth/google",
+            json={"credential": "fake-google-id-token", "plan": "placement"},
+        )
+        assert placement_res.status_code == 200
+        p_data = placement_res.json()
+        assert p_data["username"] == first_username
+        assert p_data["auth_plan"] == "placement"
+        assert p_data["rolling_out_soon"] is True
+
+    invalid = test_client.post(
+        "/api/auth/google",
+        json={"credential": "bad-google-token-value", "plan": "student"},
+    )
+    assert invalid.status_code == 401
+
