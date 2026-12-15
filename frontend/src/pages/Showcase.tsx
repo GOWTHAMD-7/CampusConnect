@@ -959,7 +959,7 @@ export default function Showcase() {
                     </div>
                   </motion.div>
 
-                  {/* Tile 4: Wide White — CSV Segmentation & Studio */}
+                  {/* Tile 4: Wide White — Shortlist & CSV Export */}
                   <motion.div
                     variants={{
                       hidden: { opacity: 0, y: 26, scale: 0.97 },
@@ -973,25 +973,25 @@ export default function Showcase() {
                           <Sparkles className="h-5 w-5" />
                         </div>
                         <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-                          Pandas Insights
+                          Cohort Export
                         </span>
                       </div>
-                      <h3 className="text-lg font-bold text-slate-900">Admissions CSV Insights</h3>
+                      <h3 className="text-lg font-bold text-slate-900">1-Click Placement CSV Export</h3>
                       <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-600">
-                        Upload admissions CSVs to uncover geographic, academic, and outreach channel distributions across student groups.
+                        Rank students by cross-platform readiness and export verified GitHub Proof Scores, DSA totals, and mock interview metrics.
                       </p>
                     </div>
 
                     <div className="mt-5 space-y-2">
                       <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div className="w-[42%] bg-brand-teal" />
-                        <div className="w-[36%] bg-brand-coral" />
-                        <div className="w-[22%] bg-brand-obsidian" />
+                        <div className="w-[48%] bg-brand-teal" />
+                        <div className="w-[34%] bg-brand-coral" />
+                        <div className="w-[18%] bg-brand-obsidian" />
                       </div>
                       <div className="flex flex-wrap gap-4 text-[11px] font-semibold text-slate-600">
-                        <span>Metro 42%</span>
-                        <span>Semi-Urban 36%</span>
-                        <span>Distance 22%</span>
+                        <span>Job-Ready 48%</span>
+                        <span>Active Prep 34%</span>
+                        <span>Needs Review 18%</span>
                       </div>
                     </div>
                   </motion.div>
@@ -1182,7 +1182,7 @@ export default function Showcase() {
                   {[
                     'Automated 4-platform tracking (GitHub, LeetCode, Codeforces, HackerRank)',
                     'GitHub-verified Resume Proof Scores & Student Profiles',
-                    'Class Analytics leaderboards & admissions CSV insights',
+                    'Class Analytics leaderboards & cross-platform score trends',
                     'Automated >7d inactivity alerts & 1-click CSV shortlist export',
                   ].map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5">

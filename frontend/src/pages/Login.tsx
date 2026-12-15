@@ -52,7 +52,7 @@ const PLAN_DETAILS: Record<
     features: [
       'Automated 4-platform tracking (GitHub, LeetCode, Codeforces, HackerRank)',
       'GitHub-verified Resume Proof Scores & Student Profiles',
-      'Class Analytics leaderboards & admissions CSV insights',
+      'Class Analytics leaderboards & cross-platform score trends',
       'Automated >7d inactivity alerts & 1-click CSV shortlist export',
     ],
     accentColor: 'text-brand-teal',
