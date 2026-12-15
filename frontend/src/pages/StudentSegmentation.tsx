@@ -1,393 +1,619 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import './StudentSegmentation.css'
-// Charts
+import { useEffect, useState, type ChangeEvent } from 'react';
 import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
+  Bar,
+  BarChart,
+  CartesianGrid,
   Cell,
-  Tooltip,
   Legend,
-  LineChart,
-  Line,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid
-} from 'recharts'
-import { motion } from 'framer-motion'
+} from 'recharts';
+import {
+  Activity,
+  Award,
+  BarChart3,
+  FileSpreadsheet,
+  PieChart as PieChartIcon,
+  RefreshCw,
+  Sparkles,
+  Upload,
+  Users,
+} from 'lucide-react';
+import AppShell from '@/components/AppShell';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { apiFetch, readApiError } from '@/api/client';
+import { cn } from '@/lib/utils';
 
 interface StudentPerformance {
-  name: string
-  roll_number: string
-  github_score: number
-  hackerrank_score: number
-  leetcode_score: number
-  overall_score: number
-  rank: number
-  last_activity: string
+  name: string;
+  username: string;
+  roll_number: string;
+  github_score: number;
+  hackerrank_score: number;
+  leetcode_score: number;
+  codeforces_score: number;
+  overall_score: number;
+  rank: number;
+  last_activity: string;
 }
 
 interface PlatformData {
-  name: string
-  active_students: number
-  avg_score: number
-  color?: string
+  name: string;
+  active_students: number;
+  avg_score: number;
+  color?: string;
 }
 
 interface ActivityInsight {
-  icon: string
-  title: string
-  description: string
+  icon: string;
+  title: string;
+  description: string;
 }
 
 interface PerformanceData {
-  total_students: number
-  active_students: number
-  top_performers: StudentPerformance[]
-  platform_stats: PlatformData[]
-  activity_trends: { month: string; github: number; hackerrank: number; leetcode: number }[]
-  insights: ActivityInsight[]
+  total_students: number;
+  active_students: number;
+  top_performers: StudentPerformance[];
+  platform_stats: PlatformData[];
+  activity_trends: {
+    label: string;
+    github: number;
+    hackerrank: number;
+    leetcode: number;
+    codeforces: number;
+  }[];
+  insights: ActivityInsight[];
 }
 
-function StudentSegmentation() {
-  const navigate = useNavigate()
-  const [isLoading, setIsLoading] = useState(true)
-  const [performanceData, setPerformanceData] = useState<PerformanceData | null>(null)
-  const [error, setError] = useState<string | null>(null)
+interface SegmentItem {
+  name: string;
+  count: number;
+  percentage: number;
+}
 
-  // Load initial performance data on component mount
+interface SegmentationAnalysis {
+  total_students: number;
+  segments_created: number;
+  geographic_segments: SegmentItem[];
+  academic_segments: SegmentItem[];
+  socioeconomic_segments: SegmentItem[];
+  marketing_channels: SegmentItem[];
+  accommodation_segments: SegmentItem[];
+  parent_sentiments: SegmentItem[];
+  insights: ActivityInsight[];
+}
+
+const CHART_COLORS = ['#0EA5A4', '#FF5D5D', '#0B0E1A', '#F59E0B', '#6366F1', '#10B981'];
+
+function SegmentPieCard({
+  title,
+  items,
+}: {
+  title: string;
+  items: SegmentItem[];
+}) {
+  return (
+    <Card className="flex flex-col">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex-1">
+        {items.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">No segment data available.</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={items}
+                    dataKey="count"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={45}
+                    outerRadius={78}
+                    paddingAngle={2}
+                  >
+                    {items.map((entry, idx) => (
+                      <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(value, name) => [`${value ?? 0} students`, String(name ?? '')]}
+                  />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="space-y-1.5">
+              {items.map((item, idx) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                    />
+                    <span className="truncate font-medium text-slate-700">{item.name}</span>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-slate-600">
+                    {item.count} ({item.percentage}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function StudentSegmentation() {
+  const [activeTab, setActiveTab] = useState<'cohort' | 'admission'>('cohort');
+  const [isLoading, setIsLoading] = useState(true);
+  const [performanceData, setPerformanceData] = useState<PerformanceData | null>(null);
+  const [segmentationData, setSegmentationData] = useState<SegmentationAnalysis | null>(null);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
   useEffect(() => {
-    loadPerformanceData()
-  }, [])
+    void loadAllData();
+  }, []);
 
-  const loadPerformanceData = async () => {
+  const loadAllData = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      setIsLoading(true)
-      setError(null)
-      
-      // Mock data for now - replace with actual API call
-      const mockData: PerformanceData = {
-        total_students: 1247,
-        active_students: 892,
-        top_performers: [
-          { name: "Arjun Kumar", roll_number: "7376231CS115", github_score: 95, hackerrank_score: 88, leetcode_score: 92, overall_score: 91.7, rank: 1, last_activity: "2 hours ago" },
-          { name: "Priya Singh", roll_number: "7376231CS167", github_score: 87, hackerrank_score: 96, leetcode_score: 89, overall_score: 90.7, rank: 2, last_activity: "5 hours ago" },
-          { name: "Rohit Patel", roll_number: "7376231CS223", github_score: 92, hackerrank_score: 85, leetcode_score: 93, overall_score: 90.0, rank: 3, last_activity: "1 day ago" },
-          { name: "Sneha Reddy", roll_number: "7376231CS278", github_score: 84, hackerrank_score: 91, leetcode_score: 88, overall_score: 87.7, rank: 4, last_activity: "3 hours ago" },
-          { name: "Vikash Gupta", roll_number: "7376231CS342", github_score: 89, hackerrank_score: 79, leetcode_score: 94, overall_score: 87.3, rank: 5, last_activity: "6 hours ago" }
-        ],
-        platform_stats: [
-          { name: "GitHub", active_students: 756, avg_score: 78.5, color: "#00D4FF" },
-          { name: "HackerRank", active_students: 634, avg_score: 72.3, color: "#1E2A78" },
-          { name: "LeetCode", active_students: 502, avg_score: 69.8, color: "#7C88CC" }
-        ],
-        activity_trends: [
-          { month: "Jan", github: 45, hackerrank: 38, leetcode: 32 },
-          { month: "Feb", github: 52, hackerrank: 43, leetcode: 35 },
-          { month: "Mar", github: 61, hackerrank: 47, leetcode: 41 }
-        ],
-        insights: [
-          { icon: "★", title: "Top Performer", description: "Arjun Kumar leads with 91.7% overall score" },
-          { icon: "↗", title: "Growing Activity", description: "GitHub activity increased 24% this month" },
-          { icon: "!", title: "At Risk", description: "127 students inactive for >7 days" }
-        ]
+      const [overviewRes, segRes] = await Promise.all([
+        apiFetch('/api/analytics/overview'),
+        apiFetch('/api/segmentation/initial-analysis'),
+      ]);
+
+      if (!overviewRes.ok) {
+        throw new Error(await readApiError(overviewRes, 'Failed to load cohort analytics'));
       }
-      
-      setPerformanceData(mockData)
+      const overviewJson: PerformanceData = await overviewRes.json();
+      setPerformanceData(overviewJson);
+
+      if (segRes.ok) {
+        const segJson: SegmentationAnalysis = await segRes.json();
+        setSegmentationData(segJson);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred')
-      console.error('Error loading performance data:', err)
+      setError(err instanceof Error ? err.message : 'Failed to load segmentation analytics');
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
-  const assignColors = (platforms: PlatformData[]): PlatformData[] => {
-    const colors = ['#00D4FF', '#1E2A78', '#7C88CC', '#00BDEB', '#3A4A9A']
-    return platforms.map((platform, idx) => ({
-      ...platform,
-      color: platform.color || colors[idx % colors.length]
-    }))
-  }
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    setCsvFile(file);
+  };
 
-  const pieData = (platforms?: PlatformData[]) => {
-    if (!platforms) return []
-    return platforms.map(p => ({ 
-      name: p.name, 
-      value: p.active_students, 
-      avg_score: p.avg_score, 
-      color: p.color || '#00D4FF',
-      label: `${p.name}: ${p.active_students}`
-    }))
-  }
+  const handleFileUpload = async () => {
+    if (!csvFile) return;
+    setIsUploading(true);
+    setError(null);
+    setNotice(null);
 
-  // No additional utility functions needed for performance data
+    try {
+      const formData = new FormData();
+      formData.append('file', csvFile);
 
-  const handleBack = () => {
-    navigate('/teacher-dashboard')
-  }
+      const response = await apiFetch('/api/segmentation/analyze-new-data', {
+        method: 'POST',
+        body: formData,
+      });
 
-  if (isLoading) {
-    return (
-      <div className="segmentation-container">
-        <header className="segmentation-header">
-          <div className="header-title">
-            <div className="ai-icon">
-              <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
-                <circle cx="24" cy="24" r="20" stroke="#00D4FF" strokeWidth="2" />
-                <circle cx="18" cy="20" r="2" fill="#00D4FF" />
-                <circle cx="30" cy="20" r="2" fill="#00D4FF" />
-                <path d="M16 28C16 28 18 32 24 32C30 32 32 28 32 28" stroke="#00D4FF" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </div>
-            <div>
-              <h1>Student Performance Overview</h1>
-              <p className="powered-by">Real-time Platform Activity Monitoring</p>
-            </div>
-          </div>
-        </header>
-        <main className="segmentation-main">
-          <div className="loading-container">
-            <div className="spinner-large"></div>
-            <p>Loading analysis data...</p>
-          </div>
-        </main>
-      </div>
-    )
-  }
+      if (!response.ok) {
+        throw new Error(await readApiError(response, 'Failed to analyze uploaded CSV'));
+      }
 
-  if (error && !performanceData) {
-    return (
-      <div className="segmentation-container">
-        <header className="segmentation-header">
-          <button className="back-button" onClick={handleBack}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            Back to Dashboard
-          </button>
-        </header>
-        <main className="segmentation-main">
-          <div className="error-container">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="10" stroke="#FF4444" strokeWidth="2"/>
-              <line x1="15" y1="9" x2="9" y2="15" stroke="#FF4444" strokeWidth="2" strokeLinecap="round"/>
-              <line x1="9" y1="9" x2="15" y2="15" stroke="#FF4444" strokeWidth="2" strokeLinecap="round"/>
-            </svg>
-            <h2>Error Loading Data</h2>
-            <p>{error}</p>
-            <button className="analyze-button" onClick={loadPerformanceData}>Retry</button>
-          </div>
-        </main>
-      </div>
-    )
-  }
+      const data: SegmentationAnalysis = await response.json();
+      setSegmentationData(data);
+      setActiveTab('admission');
+      setNotice(`Analyzed "${csvFile.name}" (${data.total_students} records).`);
+      setCsvFile(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'CSV analysis failed');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const engagementRate =
+    performanceData && performanceData.total_students > 0
+      ? Math.round((performanceData.active_students / performanceData.total_students) * 100)
+      : 0;
 
   return (
-    <div className="segmentation-container">
-      <header className="segmentation-header">
-        <button className="back-button" onClick={handleBack}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          Back to Dashboard
-        </button>
-        <div className="header-title">
-          <div className="ai-icon">
-            <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
-              <circle cx="24" cy="24" r="20" stroke="#00D4FF" strokeWidth="2" />
-              <circle cx="18" cy="20" r="2" fill="#00D4FF" />
-              <circle cx="30" cy="20" r="2" fill="#00D4FF" />
-              <path d="M16 28C16 28 18 32 24 32C30 32 32 28 32 28" stroke="#00D4FF" strokeWidth="2" strokeLinecap="round" />
-              <path d="M12 24L8 20M36 20L40 24M24 8V4" stroke="#00D4FF" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
+    <AppShell
+      title="Class Analytics"
+      subtitle="Compare live coding performance with admissions dataset insights."
+      actions={
+        <Button variant="outline" size="sm" onClick={() => void loadAllData()} disabled={isLoading}>
+          <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
+          Refresh
+        </Button>
+      }
+    >
+      <div className="space-y-6">
+        {error && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
           </div>
-          <div>
-            <h1>Student Performance Overview</h1>
-            <p className="powered-by">Real-time Platform Activity Monitoring</p>
+        )}
+        {notice && (
+          <div className="rounded-lg border border-brand-teal/30 bg-brand-teal/10 px-4 py-3 text-sm text-brand-teal">
+            {notice}
           </div>
-        </div>
-      </header>
+        )}
 
-      <main className="segmentation-main">
-        {performanceData ? (
-          <div className="results-section">
-            <div className="results-header">
-              <h2>Performance Analytics Dashboard</h2>
-              <button className="upload-new-button" onClick={() => window.location.reload()}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                  <path d="M3 3v5h5M3 3l5 5m8-8v5h-5m5 0l-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-                Refresh Data
-              </button>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'cohort' | 'admission')}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <TabsList>
+              <TabsTrigger value="cohort" className="gap-1.5">
+                <BarChart3 className="h-4 w-4" />
+                Coding Cohort Performance
+              </TabsTrigger>
+              <TabsTrigger value="admission" className="gap-1.5">
+                <PieChartIcon className="h-4 w-4" />
+                Admissions Segmentation
+              </TabsTrigger>
+            </TabsList>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <FileSpreadsheet className="h-4 w-4 text-brand-teal" />
+                <span>{csvFile ? csvFile.name : 'Choose Segmentation CSV'}</span>
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </label>
+              <Button
+                variant="teal"
+                size="sm"
+                onClick={() => void handleFileUpload()}
+                disabled={!csvFile || isUploading}
+              >
+                <Upload className="h-4 w-4" />
+                {isUploading ? 'Analyzing...' : 'Analyze CSV'}
+              </Button>
             </div>
+          </div>
 
-            <div className="stats-grid">
-              <div className="stat-card">
-                <div className="stat-icon" style={{ background: 'rgba(0, 212, 255, 0.1)' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" stroke="#00D4FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </div>
-                <div className="stat-content">
-                  <h3>{performanceData.total_students.toLocaleString()}</h3>
-                  <p>Total Students</p>
-                </div>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-icon" style={{ background: 'rgba(30, 42, 120, 0.1)' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="#1E2A78" strokeWidth="2"/>
-                    <polygon points="10,8 16,12 10,16" fill="#1E2A78"/>
-                  </svg>
-                </div>
-                <div className="stat-content">
-                  <h3>{performanceData.active_students.toLocaleString()}</h3>
-                  <p>Active Students</p>
-                </div>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-icon" style={{ background: 'rgba(0, 212, 255, 0.1)' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <polygon points="12,2 15.09,8.26 22,9 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9 8.91,8.26" stroke="#00D4FF" strokeWidth="2" fill="none"/>
-                  </svg>
-                </div>
-                <div className="stat-content">
-                  <h3>{Math.round((performanceData.active_students / performanceData.total_students) * 100)}%</h3>
-                  <p>Activity Rate</p>
-                </div>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-icon" style={{ background: 'rgba(30, 42, 120, 0.1)' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke="#1E2A78" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </div>
-                <div className="stat-content">
-                  <h3>{performanceData.platform_stats.length}</h3>
-                  <p>Platforms</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="segments-grid">
-              <motion.div className="segment-card" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <h3>Top Student Rankings</h3>
-                <div className="leaderboard-wrapper">
-                  <div className="leaderboard-list">
-                    {performanceData.top_performers.map((student) => (
-                      <div key={student.roll_number} className={`leaderboard-item rank-${student.rank}`}>
-                        <div className="rank-badge">{student.rank}</div>
-                        <div className="student-info">
-                          <h4>{student.name}</h4>
-                          <p>{student.roll_number}</p>
-                        </div>
-                        <div className="scores">
-                          <div className="score github">GH: {student.github_score}%</div>
-                          <div className="score hackerrank">HR: {student.hackerrank_score}%</div>
-                          <div className="score leetcode">LC: {student.leetcode_score}%</div>
-                        </div>
-                        <div className="overall-score">{student.overall_score}%</div>
-                        <div className="last-activity">{student.last_activity}</div>
+          <TabsContent value="cohort" className="space-y-6 pt-2">
+            {isLoading && !performanceData ? (
+              <Card>
+                <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                  Loading coding cohort analytics...
+                </CardContent>
+              </Card>
+            ) : performanceData ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Card>
+                    <CardContent className="flex items-center justify-between p-5">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Total Students
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                          {performanceData.total_students}
+                        </p>
                       </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-obsidian/10 text-brand-obsidian">
+                        <Users className="h-5 w-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardContent className="flex items-center justify-between p-5">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Active Coders
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                          {performanceData.active_students}
+                        </p>
+                      </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-teal/10 text-brand-teal">
+                        <Activity className="h-5 w-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardContent className="flex items-center justify-between p-5">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Engagement Rate
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-slate-900">{engagementRate}%</p>
+                      </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-coral/10 text-brand-coral">
+                        <Sparkles className="h-5 w-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardContent className="flex items-center justify-between p-5">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Top Performers
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                          {performanceData.top_performers.length}
+                        </p>
+                      </div>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                        <Award className="h-5 w-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Platform Performance Overview</CardTitle>
+                      <CardDescription>
+                        Average score and active students across coding platforms
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-72 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={performanceData.platform_stats}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                            <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                            <YAxis tick={{ fontSize: 12 }} />
+                            <Tooltip />
+                            <Legend />
+                            <Bar
+                              dataKey="active_students"
+                              name="Active Students"
+                              fill="#0EA5A4"
+                              radius={[4, 4, 0, 0]}
+                            />
+                            <Bar
+                              dataKey="avg_score"
+                              name="Avg Score"
+                              fill="#FF5D5D"
+                              radius={[4, 4, 0, 0]}
+                            />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Multi-Platform Activity Trends</CardTitle>
+                      <CardDescription>
+                        Weekly activity distribution across GitHub, HackerRank, LeetCode, and Codeforces
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-72 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={performanceData.activity_trends}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                            <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                            <YAxis tick={{ fontSize: 12 }} />
+                            <Tooltip />
+                            <Legend />
+                            <Bar dataKey="leetcode" name="LeetCode" fill="#FF5D5D" />
+                            <Bar dataKey="github" name="GitHub" fill="#0B0E1A" />
+                            <Bar dataKey="hackerrank" name="HackerRank" fill="#0EA5A4" />
+                            <Bar dataKey="codeforces" name="Codeforces" fill="#6366F1" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {performanceData.insights.length > 0 && (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    {performanceData.insights.map((insight, idx) => (
+                      <Card key={idx}>
+                        <CardContent className="p-4">
+                          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <span>{insight.icon}</span>
+                            <span>{insight.title}</span>
+                          </div>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {insight.description}
+                          </p>
+                        </CardContent>
+                      </Card>
                     ))}
                   </div>
-                </div>
-              </motion.div>
+                )}
 
-              <motion.div className="segment-card" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <h3>Platform Activity Distribution</h3>
-                <div className="chart-wrapper">
-                  <ResponsiveContainer width="100%" height={280}>
-                    <PieChart>
-                      <Pie 
-                        dataKey="value" 
-                        data={pieData(assignColors(performanceData.platform_stats))} 
-                        innerRadius={60} 
-                        outerRadius={100} 
-                        labelLine={false}
-                        label={(props: any) => {
-                          const { name, value, percent } = props;
-                          return `${name}: ${value} (${(percent * 100).toFixed(0)}%)`;
-                        }}
-                        stroke="#fff"
-                        strokeWidth={2}
-                      >
-                        {assignColors(performanceData.platform_stats).map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip 
-                        formatter={(value: any, name: any) => [`${value} students`, name]}
-                        labelStyle={{ color: '#1E2A78' }}
-                        contentStyle={{ backgroundColor: '#fff', border: '1px solid #E5E9F2', borderRadius: '8px' }}
-                      />
-                      <Legend 
-                        verticalAlign="bottom" 
-                        height={36}
-                        iconType="circle"
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Top Coding Performers</CardTitle>
+                    <CardDescription>
+                      Composite ranking combining LeetCode, GitHub, HackerRank, and Codeforces scores
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {performanceData.top_performers.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-muted-foreground">
+                        No ranked students found yet.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-xs uppercase text-muted-foreground">
+                              <th className="py-3 pr-4">Rank</th>
+                              <th className="py-3 pr-4">Student</th>
+                              <th className="py-3 pr-4">LeetCode</th>
+                              <th className="py-3 pr-4">GitHub</th>
+                              <th className="py-3 pr-4">HackerRank</th>
+                              <th className="py-3 pr-4">Codeforces</th>
+                              <th className="py-3 pr-4">Overall</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {performanceData.top_performers.map((student) => (
+                              <tr key={student.username} className="hover:bg-slate-50/70">
+                                <td className="py-3 pr-4 font-semibold text-slate-900">
+                                  #{student.rank}
+                                </td>
+                                <td className="py-3 pr-4">
+                                  <div className="font-medium text-slate-900">{student.name}</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    @{student.username} • {student.roll_number}
+                                  </div>
+                                </td>
+                                <td className="py-3 pr-4 text-slate-700">{student.leetcode_score}</td>
+                                <td className="py-3 pr-4 text-slate-700">{student.github_score}</td>
+                                <td className="py-3 pr-4 text-slate-700">
+                                  {student.hackerrank_score}
+                                </td>
+                                <td className="py-3 pr-4 text-slate-700">
+                                  {student.codeforces_score}
+                                </td>
+                                <td className="py-3 pr-4">
+                                  <Badge variant="teal">{student.overall_score}</Badge>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </>
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="admission" className="space-y-6 pt-2">
+            {!segmentationData ? (
+              <Card>
+                <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                  No admissions segmentation dataset loaded. Upload a CSV above to analyze cohorts.
+                </CardContent>
+              </Card>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Card>
+                    <CardContent className="flex h-full flex-col justify-center p-5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Records Analyzed
+                      </p>
+                      <p className="mt-1 text-2xl font-bold text-slate-900">
+                        {segmentationData.total_students}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="flex h-full flex-col justify-center p-5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Segments Created
+                      </p>
+                      <p className="mt-1 text-2xl font-bold text-slate-900">
+                        {segmentationData.segments_created}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="flex h-full flex-col justify-center p-5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Top Geographic Group
+                      </p>
+                      <p className="mt-1 truncate text-lg font-bold text-slate-900">
+                        {segmentationData.geographic_segments[0]?.name || 'N/A'}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="flex h-full flex-col justify-center p-5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Top Channel
+                      </p>
+                      <p className="mt-1 truncate text-lg font-bold text-slate-900">
+                        {segmentationData.marketing_channels[0]?.name || 'N/A'}
+                      </p>
+                    </CardContent>
+                  </Card>
                 </div>
-                <div className="top-list">
-                  <strong>Platform Stats</strong>
-                  <ol>
-                    {performanceData.platform_stats.map(p => (
-                      <li key={p.name}>{p.name} — {p.active_students} active • Avg: {p.avg_score}%</li>
+
+                {segmentationData.insights.length > 0 && (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    {segmentationData.insights.map((insight, idx) => (
+                      <Card key={idx}>
+                        <CardContent className="p-4">
+                          <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <span>{insight.icon}</span>
+                            <span>{insight.title}</span>
+                          </div>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {insight.description}
+                          </p>
+                        </CardContent>
+                      </Card>
                     ))}
-                  </ol>
-                </div>
-              </motion.div>
-
-              <motion.div className="segment-card" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <h3>Activity Trends (Last 3 Months)</h3>
-                <div className="chart-wrapper">
-                  <ResponsiveContainer width="100%" height={280}>
-                    <LineChart data={performanceData.activity_trends} margin={{ top: 10, right: 20, left: -10, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="month" />
-                      <YAxis />
-                      <Tooltip />
-                      <Legend />
-                      <Line type="monotone" dataKey="github" stroke="#00D4FF" strokeWidth={3} name="GitHub" />
-                      <Line type="monotone" dataKey="hackerrank" stroke="#1E2A78" strokeWidth={3} name="HackerRank" />
-                      <Line type="monotone" dataKey="leetcode" stroke="#7C88CC" strokeWidth={3} name="LeetCode" />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="top-list">
-                  <strong>Growth Trends</strong>
-                  <ul>
-                    <li>GitHub: +24% increase in submissions</li>
-                    <li>HackerRank: +19% contest participation</li>
-                    <li>LeetCode: +28% problem solving rate</li>
-                  </ul>
-                </div>
-              </motion.div>
-            </div>
-
-            <div className="insights-section">
-              <h3>Performance Insights</h3>
-              <div className="insights-grid">
-                {performanceData.insights.map((insight, idx) => (
-                  <div key={idx} className="insight-card">
-                    <div className="insight-icon">{insight.icon}</div>
-                    <h4>{insight.title}</h4>
-                    <p>{insight.description}</p>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </main>
-    </div>
-  )
+                )}
+
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  <SegmentPieCard
+                    title="Geographic Distribution"
+                    items={segmentationData.geographic_segments}
+                  />
+                  <SegmentPieCard
+                    title="Academic Performance"
+                    items={segmentationData.academic_segments}
+                  />
+                  <SegmentPieCard
+                    title="Socioeconomic Profile"
+                    items={segmentationData.socioeconomic_segments}
+                  />
+                  <SegmentPieCard
+                    title="Marketing Channels"
+                    items={segmentationData.marketing_channels}
+                  />
+                  <SegmentPieCard
+                    title="Accommodation"
+                    items={segmentationData.accommodation_segments}
+                  />
+                  <SegmentPieCard
+                    title="Parent Sentiment"
+                    items={segmentationData.parent_sentiments}
+                  />
+                </div>
+              </>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </AppShell>
+  );
 }
-
-export default StudentSegmentation

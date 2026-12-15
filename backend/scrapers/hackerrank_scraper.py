@@ -1,6 +1,10 @@
 import requests
 import re
+import logging
 from bs4 import BeautifulSoup
+
+# Configure logging
+logger = logging.getLogger(__name__)
 
 def extract_username(url_or_username):
     """Extract HackerRank username from URL or return username as-is"""
@@ -151,9 +155,18 @@ def scrape_profile(url_or_username):
         
         return result
         
-    except requests.exceptions.Timeout:
-        raise Exception("HackerRank API request timed out")
+    except requests.exceptions.Timeout as e:
+        logger.error(f"HackerRank API request timed out for user {username}: {str(e)}")
+        raise Exception("HackerRank API request timed out. Please try again.")
+    except requests.exceptions.ConnectionError as e:
+        logger.error(f"Connection error when fetching HackerRank profile for {username}: {str(e)}")
+        raise Exception(f"Failed to connect to HackerRank: {str(e)}")
     except requests.exceptions.RequestException as e:
+        logger.error(f"Request exception when fetching HackerRank profile for {username}: {str(e)}")
         raise Exception(f"Failed to fetch HackerRank profile: {str(e)}")
+    except ValueError as e:
+        logger.error(f"Validation error for HackerRank profile {username}: {str(e)}")
+        raise
     except Exception as e:
-        raise Exception(f"Error scraping HackerRank profile: {str(e)}")
+        logger.error(f"Unexpected error scraping HackerRank profile for {username}: {str(e)}", exc_info=True)
+        raise

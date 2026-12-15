@@ -5,7 +5,12 @@ LeetCode Profile Scraper Module
 import requests
 import json
 import re
+import logging
 from datetime import datetime, timedelta
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
 
 
 class LeetCodeScraper:
@@ -66,8 +71,14 @@ class LeetCodeScraper:
             response = requests.post(self.graphql_url, json=payload, headers=self.headers, timeout=10)
             response.raise_for_status()
             return response.json()
+        except requests.exceptions.Timeout:
+            logger.error(f"LeetCode API request timed out for user {username}")
+            return None
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error fetching LeetCode profile data for {username}: {str(e)}")
+            return None
         except Exception as e:
-            print(f"Error fetching profile: {e}")
+            logger.error(f"Unexpected error fetching LeetCode profile for {username}: {str(e)}")
             return None
     
     def get_contest_info(self, username):
@@ -89,24 +100,34 @@ class LeetCodeScraper:
             response = requests.post(self.graphql_url, json=payload, headers=self.headers, timeout=10)
             response.raise_for_status()
             return response.json()
+        except requests.exceptions.Timeout:
+            logger.error(f"LeetCode API request timed out fetching contest info for {username}")
+            return None
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Error fetching LeetCode contest data for {username}: {str(e)}")
+            return None
         except Exception as e:
-            print(f"Error fetching contest data: {e}")
+            logger.error(f"Unexpected error fetching LeetCode contest info for {username}: {str(e)}")
             return None
     
     def scrape_profile(self, profile_url):
         """Main method to scrape LeetCode profile"""
         try:
             username = self.extract_username(profile_url)
+            logger.info(f"Scraping LeetCode profile for: {username}")
+            
             profile_data = self.get_user_profile(username)
             contest_data = self.get_contest_info(username)
             
             if not profile_data or 'data' not in profile_data:
+                logger.error(f"Failed to fetch LeetCode profile data for {username}")
                 return {"error": "Failed to fetch profile data"}
             
             data = profile_data.get('data', {})
             matched_user = data.get('matchedUser')
             
             if not matched_user:
+                logger.warning(f"LeetCode user '{username}' not found")
                 return {"error": f"User '{username}' not found"}
             
             profile = matched_user.get('profile', {})
@@ -181,7 +202,12 @@ class LeetCodeScraper:
                 'scraped_at': datetime.now().isoformat()
             }
             
+            logger.info(f"Successfully scraped LeetCode profile for {username}")
             return structured_data
         
+        except ValueError as e:
+            logger.error(f"Validation error extracting LeetCode username: {str(e)}")
+            return {"error": str(e)}
         except Exception as e:
+            logger.error(f"Error scraping LeetCode profile: {str(e)}", exc_info=True)
             return {"error": str(e)}

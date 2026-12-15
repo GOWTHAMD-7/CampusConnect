@@ -1,570 +1,1004 @@
-import { useNavigate } from 'react-router-dom'
-import { useState } from 'react'
-import './StudentAchievements.css'
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  ChevronDown,
+  Code2,
+  Download,
+  ExternalLink,
+  FileText,
+  FolderGit2,
+  Loader2,
+  Mic,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import AppShell from '@/components/AppShell';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { apiFetch, readApiError } from '@/api/client';
+import { cn } from '@/lib/utils';
 
-interface Student {
-  username: string
-  displayName: string
+interface StudentSummary {
+  username: string;
+  display_name: string;
+  roll_number: string;
+  email: string;
+  leetcode_connected: boolean;
+  github_connected: boolean;
+  hackerrank_connected: boolean;
+  codeforces_connected: boolean;
+  leetcode_solved: number;
+  github_repos: number;
+  github_stars: number;
+  hackerrank_score: number;
+  codeforces_rating: number;
+  codeforces_solved: number;
+  has_resume: boolean;
+  resume_proof_score: number;
+  top_recommended_role: string | null;
+  key_skills: string[];
+  interviews_completed: number;
+  avg_interview_score: number;
+  last_activity: string;
 }
 
-interface LeetCodeProfile {
-  leetcode_username: string
-  profile_url: string
-  real_name: string | null
-  avatar: string | null
-  ranking: number | null
-  total_solved: number
-  easy_solved: number
-  medium_solved: number
-  hard_solved: number
-  current_streak: number
-  max_streak: number
-  total_active_days: number
-  contest_rating: number | null
-  contest_ranking: string | null
-  contests_attended: number
-  last_updated: string
+interface LeetCodeProfileData {
+  total_solved: number;
+  easy_solved: number;
+  medium_solved: number;
+  hard_solved: number;
+  current_streak: number;
+  max_streak: number;
+  total_active_days: number;
+  contest_rating?: number;
+  profile_url: string;
+  last_updated: string;
 }
 
-interface GitHubProfile {
-  github_username: string
-  profile_url: string
-  name: string | null
-  bio: string | null
-  avatar_url: string | null
-  company: string | null
-  location: string | null
-  public_repos: number
-  public_gists: number
-  followers: number
-  following: number
-  total_stars: number
-  total_forks: number
-  top_languages: string[]
-  last_updated: string
+interface GitHubProfileData {
+  public_repos: number;
+  total_stars: number;
+  total_forks: number;
+  followers: number;
+  following: number;
+  public_gists: number;
+  top_languages: string[];
+  profile_url: string;
+  last_updated: string;
 }
 
-interface HackerRankProfile {
-  hackerrank_username: string
-  profile_url: string
-  name: string | null
-  country: string | null
-  avatar: string | null
-  level: number
-  total_score: number
-  total_badges: number
-  python_score: number
-  java_score: number
-  problem_solving_score: number
-  python_stars: number
-  java_stars: number
-  problem_solving_stars: number
-  sql_stars: number
-  last_updated: string
+interface HackerRankProfileData {
+  total_score: number;
+  level: string | number;
+  total_badges: number;
+  python_score: number;
+  python_stars: number;
+  java_score: number;
+  java_stars: number;
+  problem_solving_score: number;
+  problem_solving_stars: number;
+  sql_stars: number;
+  profile_url: string;
+  last_updated: string;
 }
 
-interface StudentDetails {
-  username: string
-  displayName: string
-  leetcode: LeetCodeProfile | null
-  github: GitHubProfile | null
-  hackerrank: HackerRankProfile | null
+interface CodeforcesProfileData {
+  rating: number;
+  max_rating: number;
+  rank: string;
+  problems_solved: number;
+  contests_attended: number;
+  profile_url: string;
+  last_updated: string;
 }
 
-// Mock usernames - these profiles are demo data
-const MOCK_USERNAMES = [
-  'alice_coder', 'bob_algorithm', 'charlie-opensource', 'diana_codes',
-  'eve_hacker', 'frank_solver', 'grace-learning', 'henry_newbie',
-  'alice-codes', 'bobsmith-dev', 'diana-dev', 'grace-learning', 'henry-codes',
-  'alice_j', 'diana_p', 'eve_hacker', 'frank_m', 'henry_w'
-]
+interface ResumeVerification {
+  project_title: string;
+  status: string;
+  matched_repo?: string | null;
+  repo_url?: string | null;
+  reason: string;
+}
 
-function StudentAchievements() {
-  const navigate = useNavigate()
-  const [students] = useState<Student[]>([
-    { username: 'student1', displayName: 'Student 1' },
-    { username: 'student2', displayName: 'Student 2' },
-    { username: 'student3', displayName: 'Student 3' },
-    { username: 'student4', displayName: 'Student 4' },
-    { username: 'student5', displayName: 'Student 5' },
-    { username: 'student6', displayName: 'Student 6' },
-    { username: 'student7', displayName: 'Student 7' },
-    { username: 'student8', displayName: 'Student 8' },
-    { username: 'student9', displayName: 'Student 9' },
-    { username: 'student10', displayName: 'Student 10' },
-  ])
+interface StudentResumeData {
+  original_filename: string;
+  target_role?: string | null;
+  summary: string;
+  key_skills: string[];
+  recommended_roles: { role: string; match_score: number; reasoning: string }[];
+  project_verifications: ResumeVerification[];
+  proof_score: number;
+  uploaded_at: string;
+}
 
-  const [selectedStudent, setSelectedStudent] = useState<StudentDetails | null>(null)
-  const [isLoadingDetails, setIsLoadingDetails] = useState(false)
-  const [showMore, setShowMore] = useState(false)
+interface InterviewSummary {
+  id: number;
+  target_role: string;
+  difficulty: string;
+  status: string;
+  overall_score: number;
+  summary?: string | null;
+}
 
-  // Helper to check if a profile is mock data
-  const isMockData = (platformUsername: string | undefined) => {
-    return platformUsername && MOCK_USERNAMES.includes(platformUsername)
-  }
+interface SelectedStudentDetail {
+  summary: StudentSummary;
+  leetcode: LeetCodeProfileData | null;
+  github: GitHubProfileData | null;
+  hackerrank: HackerRankProfileData | null;
+  codeforces: CodeforcesProfileData | null;
+  resume: StudentResumeData | null;
+  interviews: InterviewSummary[];
+}
 
-  const handleBack = () => {
-    navigate('/teacher')
-  }
+type FilterKey = 'all' | 'active' | 'resume' | 'codeforces';
 
-  const handleStudentClick = async (student: Student) => {
-    setIsLoadingDetails(true)
-    setShowMore(false)
+function formatDate(iso?: string) {
+  if (!iso) return 'N/A';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
+}
 
+export default function StudentAchievements() {
+  const [students, setStudents] = useState<StudentSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterBy, setFilterBy] = useState<FilterKey>('all');
+
+  const [selectedStudent, setSelectedStudent] = useState<SelectedStudentDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [pdfOpening, setPdfOpening] = useState(false);
+
+  useEffect(() => {
+    void loadStudents();
+  }, []);
+
+  const loadStudents = async () => {
+    setLoading(true);
+    setError('');
     try {
-      // Fetch all platform profiles for the student
-      const [leetcodeRes, githubRes, hackerrankRes] = await Promise.allSettled([
-        fetch(`http://localhost:8000/api/leetcode/profile/${student.username}`),
-        fetch(`http://localhost:8000/api/github/profile/${student.username}`),
-        fetch(`http://localhost:8000/api/hackerrank/profile/${student.username}`)
-      ])
-
-      const leetcode = leetcodeRes.status === 'fulfilled' && leetcodeRes.value.ok
-        ? await leetcodeRes.value.json()
-        : null
-
-      const github = githubRes.status === 'fulfilled' && githubRes.value.ok
-        ? await githubRes.value.json()
-        : null
-
-      const hackerrank = hackerrankRes.status === 'fulfilled' && hackerrankRes.value.ok
-        ? await hackerrankRes.value.json()
-        : null
-
-      setSelectedStudent({
-        username: student.username,
-        displayName: student.displayName,
-        leetcode,
-        github,
-        hackerrank
-      })
-    } catch (error) {
-      console.error('Error fetching student details:', error)
+      const response = await apiFetch('/api/students');
+      if (!response.ok) {
+        throw new Error(await readApiError(response, 'Failed to fetch student roster'));
+      }
+      const data: StudentSummary[] = await response.json();
+      setStudents(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch students');
     } finally {
-      setIsLoadingDetails(false)
+      setLoading(false);
     }
-  }
+  };
 
-  const handleCloseDetails = () => {
-    setSelectedStudent(null)
-    setShowMore(false)
-  }
+  const openStudentModal = async (student: StudentSummary) => {
+    setDetailLoading(true);
+    setShowMore(false);
+    setSelectedStudent({
+      summary: student,
+      leetcode: null,
+      github: null,
+      hackerrank: null,
+      codeforces: null,
+      resume: null,
+      interviews: [],
+    });
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
+    const safeJson = async <T,>(url: string): Promise<T | null> => {
+      try {
+        const res = await apiFetch(url);
+        if (!res.ok) return null;
+        return (await res.json()) as T;
+      } catch {
+        return null;
+      }
+    };
+
+    const [leetcode, github, hackerrank, codeforces, resume, interviews] = await Promise.all([
+      student.leetcode_connected
+        ? safeJson<LeetCodeProfileData>(`/api/leetcode/profile/${student.username}`)
+        : Promise.resolve(null),
+      student.github_connected
+        ? safeJson<GitHubProfileData>(`/api/github/profile/${student.username}`)
+        : Promise.resolve(null),
+      student.hackerrank_connected
+        ? safeJson<HackerRankProfileData>(`/api/hackerrank/profile/${student.username}`)
+        : Promise.resolve(null),
+      student.codeforces_connected
+        ? safeJson<CodeforcesProfileData>(`/api/codeforces/profile/${student.username}`)
+        : Promise.resolve(null),
+      student.has_resume
+        ? safeJson<StudentResumeData>(`/api/resume/${student.username}`)
+        : Promise.resolve(null),
+      safeJson<InterviewSummary[]>(`/api/interview/student/${student.username}`),
+    ]);
+
+    setSelectedStudent({
+      summary: student,
+      leetcode,
+      github,
+      hackerrank,
+      codeforces,
+      resume,
+      interviews: Array.isArray(interviews) ? interviews : [],
+    });
+    setDetailLoading(false);
+  };
+
+  const handleViewPdf = async (username: string) => {
+    setPdfOpening(true);
+    try {
+      const response = await apiFetch(`/api/resume/${username}/file`);
+      if (!response.ok) {
+        throw new Error(await readApiError(response, 'Failed to download resume PDF'));
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to open PDF');
+    } finally {
+      setPdfOpening(false);
+    }
+  };
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      const matchesSearch =
+        !q ||
+        s.display_name.toLowerCase().includes(q) ||
+        s.username.toLowerCase().includes(q) ||
+        s.roll_number.toLowerCase().includes(q) ||
+        (s.top_recommended_role || '').toLowerCase().includes(q) ||
+        s.key_skills.some((k) => k.toLowerCase().includes(q));
+
+      if (!matchesSearch) return false;
+      if (filterBy === 'active') {
+        return (
+          s.leetcode_connected ||
+          s.github_connected ||
+          s.hackerrank_connected ||
+          s.codeforces_connected
+        );
+      }
+      if (filterBy === 'resume') return s.has_resume;
+      if (filterBy === 'codeforces') return s.codeforces_connected;
+      return true;
+    });
+  }, [students, searchQuery, filterBy]);
+
+  const connectedCount = students.filter(
+    (s) =>
+      s.leetcode_connected || s.github_connected || s.hackerrank_connected || s.codeforces_connected,
+  ).length;
+  const resumeCount = students.filter((s) => s.has_resume).length;
+  const totalSolved = students.reduce((acc, s) => acc + (s.leetcode_solved || 0), 0);
+
+  const exportFilteredCsv = () => {
+    const csvCell = (raw: string | number | boolean | null | undefined) => {
+      const text = String(raw ?? '');
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
+    const headers = [
+      'Username',
+      'Display Name',
+      'Roll Number',
+      'Email',
+      'LeetCode Solved',
+      'GitHub Repos',
+      'GitHub Stars',
+      'HackerRank Score',
+      'Codeforces Rating',
+      'Codeforces Solved',
+      'Has Resume',
+      'Proof Score',
+      'Top Recommended Role',
+      'Key Skills',
+      'Interviews Completed',
+      'Avg Interview Score',
+      'Last Activity',
+    ];
+
+    const rows = filteredStudents.map((s) => [
+      s.username,
+      s.display_name,
+      s.roll_number,
+      s.email,
+      s.leetcode_solved,
+      s.github_repos,
+      s.github_stars,
+      s.hackerrank_score.toFixed(1),
+      s.codeforces_rating,
+      s.codeforces_solved,
+      s.has_resume ? 'Yes' : 'No',
+      s.resume_proof_score,
+      s.top_recommended_role || '',
+      s.key_skills.join('; '),
+      s.interviews_completed,
+      s.avg_interview_score,
+      s.last_activity,
+    ]);
+
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `student-shortlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div className="achievements-container">
-      <header className="achievements-header">
-        <button className="back-button" onClick={handleBack}>
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
+    <AppShell
+      title="Student Profiles"
+      subtitle="Browse coding profiles, verified resumes, and mock interview scores."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportFilteredCsv}
+            disabled={loading || filteredStudents.length === 0}
           >
-            <path
-              d="M19 12H5M12 19l-7-7 7-7"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Back to Dashboard
-        </button>
-        <h1>Student Achievements</h1>
-        <p className="subtitle">Monitor student performance across all platforms</p>
-      </header>
+            <Download className="h-4 w-4" />
+            Export CSV ({filteredStudents.length})
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void loadStudents()} disabled={loading}>
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+            Refresh Roster
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        {error && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        )}
 
-      <main className="achievements-main">
-        <div className="students-grid">
-          {students.map((student) => (
-            <div
-              key={student.username}
-              className="student-card"
-              onClick={() => handleStudentClick(student)}
-            >
-              <div className="student-avatar">
-                <svg
-                  width="40"
-                  height="40"
-                  viewBox="0 0 48 48"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="2" />
-                  <circle cx="24" cy="18" r="6" fill="currentColor" />
-                  <path
-                    d="M12 38c0-6.627 5.373-12 12-12s12 5.373 12 12"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardContent className="flex items-center justify-between p-5">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Total Students
+                </p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{students.length}</p>
               </div>
-              <h3>{student.displayName}</h3>
-              <p className="student-username">@{student.username}</p>
-              <div className="view-details">
-                View Performance
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    d="M5 12h14M12 5l7 7-7 7"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-obsidian/10 text-brand-obsidian">
+                <Users className="h-5 w-5" />
               </div>
-            </div>
-          ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex items-center justify-between p-5">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Linked Profiles
+                </p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{connectedCount}</p>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-teal/10 text-brand-teal">
+                <Code2 className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex items-center justify-between p-5">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Resumes Uploaded
+                </p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{resumeCount}</p>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-coral/10 text-brand-coral">
+                <FileText className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex items-center justify-between p-5">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  LeetCode Solved
+                </p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{totalSolved}</p>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                <Trophy className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Student Details Modal */}
-        {selectedStudent && (
-          <div className="modal-overlay" onClick={handleCloseDetails}>
-            <div className="student-details-modal" onClick={(e) => e.stopPropagation()}>
-              {isLoadingDetails ? (
-                <div className="loading-state">
-                  <div className="spinner"></div>
-                  <p>Loading student details...</p>
+        <Card>
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by student name, roll number, skill, or target role..."
+                className="pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['all', 'All Students'],
+                  ['active', 'Linked Platforms'],
+                  ['resume', 'Has Resume'],
+                  ['codeforces', 'Codeforces'],
+                ] as [FilterKey, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterBy(key)}
+                  className={cn(
+                    'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                    filterBy === key
+                      ? 'border-brand-obsidian bg-brand-obsidian text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {loading ? (
+          <Card>
+            <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading student achievement profiles...
+            </CardContent>
+          </Card>
+        ) : filteredStudents.length === 0 ? (
+          <Card>
+            <CardContent className="py-14 text-center text-sm text-muted-foreground">
+              No students match your current search or filter.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filteredStudents.map((student) => (
+              <Card
+                key={student.username}
+                className="flex flex-col transition-shadow hover:shadow-md"
+              >
+                <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-semibold text-slate-900">
+                          {student.display_name || student.username}
+                        </h3>
+                        <p className="truncate text-xs text-muted-foreground">
+                          @{student.username} • {student.roll_number}
+                        </p>
+                      </div>
+                      {student.has_resume && (
+                        <Badge variant="teal" className="shrink-0">
+                          Proof {student.resume_proof_score}/100
+                        </Badge>
+                      )}
+                    </div>
+
+                    {student.top_recommended_role && (
+                      <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                        <span className="font-medium text-slate-500">Top Fit Role: </span>
+                        <span className="font-semibold text-slate-900">
+                          {student.top_recommended_role}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
+                        <p className="text-muted-foreground">LeetCode</p>
+                        <p className="mt-0.5 font-semibold text-slate-900">
+                          {student.leetcode_connected ? `${student.leetcode_solved} solved` : 'Not linked'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
+                        <p className="text-muted-foreground">GitHub</p>
+                        <p className="mt-0.5 font-semibold text-slate-900">
+                          {student.github_connected
+                            ? `${student.github_repos} repos • ${student.github_stars}★`
+                            : 'Not linked'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
+                        <p className="text-muted-foreground">HackerRank</p>
+                        <p className="mt-0.5 font-semibold text-slate-900">
+                          {student.hackerrank_connected
+                            ? `${student.hackerrank_score.toFixed(0)} pts`
+                            : 'Not linked'}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
+                        <p className="text-muted-foreground">Codeforces</p>
+                        <p className="mt-0.5 font-semibold text-slate-900">
+                          {student.codeforces_connected
+                            ? `${student.codeforces_rating} (${student.codeforces_solved})`
+                            : 'Not linked'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {student.key_skills.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {student.key_skills.slice(0, 5).map((skill) => (
+                          <Badge key={skill} variant="secondary" className="text-[11px]">
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-muted-foreground">
+                    <span className="truncate">
+                      {student.interviews_completed > 0
+                        ? `Interviews: ${student.interviews_completed} (Avg ${student.avg_interview_score}/100)`
+                        : `Active: ${student.last_activity}`}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => void openStudentModal(student)}
+                    >
+                      Inspect
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {selectedStudent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-brand-obsidian/70 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedStudent(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-4 backdrop-blur">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {selectedStudent.summary.display_name || selectedStudent.summary.username}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  @{selectedStudent.summary.username} • {selectedStudent.summary.roll_number} •{' '}
+                  {selectedStudent.summary.email}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSelectedStudent(null)}
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
+
+            <div className="space-y-6 p-6">
+              {detailLoading ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading complete student dossier...
                 </div>
               ) : (
                 <>
-                  <div className="modal-header">
-                    <div className="modal-title-section">
-                      <h2>{selectedStudent.displayName}</h2>
-                      <p className="modal-username">@{selectedStudent.username}</p>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-brand-teal" />
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          Verified Resume & Key Knowledge
+                        </h3>
+                      </div>
+                      {selectedStudent.resume && (
+                        <Button
+                          variant="teal"
+                          size="sm"
+                          disabled={pdfOpening}
+                          onClick={() => void handleViewPdf(selectedStudent.summary.username)}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          {pdfOpening ? 'Opening PDF...' : 'View Resume PDF'}
+                        </Button>
+                      )}
                     </div>
-                    <button className="close-button" onClick={handleCloseDetails}>
-                      <svg
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          d="M18 6L6 18M6 6l12 12"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
+
+                    {selectedStudent.resume ? (
+                      <div className="space-y-3 text-sm">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <Badge variant="teal">
+                            Proof Score: {selectedStudent.resume.proof_score}/100
+                          </Badge>
+                          <span>File: {selectedStudent.resume.original_filename}</span>
+                          <span>Uploaded: {formatDate(selectedStudent.resume.uploaded_at)}</span>
+                        </div>
+                        <p className="text-xs leading-relaxed text-slate-700">
+                          {selectedStudent.resume.summary}
+                        </p>
+
+                        {selectedStudent.resume.key_skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedStudent.resume.key_skills.map((skill) => (
+                              <Badge key={skill} variant="secondary" className="text-[11px]">
+                                {skill}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+
+                        {selectedStudent.resume.project_verifications.length > 0 && (
+                          <div className="space-y-2 pt-1">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              GitHub Project Proof Checks
+                            </p>
+                            {selectedStudent.resume.project_verifications.map((pv, idx) => (
+                              <div
+                                key={idx}
+                                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-slate-900">
+                                    {pv.project_title}
+                                  </span>
+                                  <Badge
+                                    variant={
+                                      pv.status === 'verified'
+                                        ? 'success'
+                                        : pv.status === 'partial'
+                                          ? 'warning'
+                                          : 'destructive'
+                                    }
+                                  >
+                                    {pv.status}
+                                  </Badge>
+                                </div>
+                                <p className="mt-1 text-slate-600">{pv.reason}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Student has not uploaded a resume yet.
+                      </p>
+                    )}
                   </div>
 
-                    {/* Basic Stats Summary */}
-                    <div className="summary-section">
-                      <h3>Performance Overview</h3>
-                      <div className="summary-grid">
-                        <div className="summary-card">
-                          <div className="summary-icon leetcode-color">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M13.483 0a1.374 1.374 0 0 0-.961.438L7.116 6.226l-3.854 4.126a5.266 5.266 0 0 0-1.209 2.104 5.35 5.35 0 0 0-.125.513 5.527 5.527 0 0 0 .062 2.362 5.83 5.83 0 0 0 .349 1.017 5.938 5.938 0 0 0 1.271 1.818l4.277 4.193.039.038c2.248 2.165 5.852 2.133 8.063-.074l2.396-2.392c.54-.54.54-1.414.003-1.955a1.378 1.378 0 0 0-1.951-.003l-2.396 2.392a3.021 3.021 0 0 1-4.205.038l-.02-.019-4.276-4.193c-.652-.64-.972-1.469-.948-2.263a2.68 2.68 0 0 1 .066-.523 2.545 2.545 0 0 1 .619-1.164L9.13 8.114c1.058-1.134 3.204-1.27 4.43-.278l3.501 2.831c.593.48 1.461.387 1.94-.207a1.384 1.384 0 0 0-.207-1.943l-3.5-2.831c-.8-.647-1.766-1.045-2.774-1.202l2.015-2.158A1.384 1.384 0 0 0 13.483 0zm-2.866 12.815a1.38 1.38 0 0 0-1.38 1.382 1.38 1.38 0 0 0 1.38 1.382H20.79a1.38 1.38 0 0 0 1.38-1.382 1.38 1.38 0 0 0-1.38-1.382z"/>
-                            </svg>
-                          </div>
-                          <div className="summary-info">
-                            <span className="summary-label">LeetCode</span>
-                            <span className="summary-value">
-                              {selectedStudent.leetcode
-                                ? `${selectedStudent.leetcode.total_solved} Problems`
-                                : 'Not Connected'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="summary-card">
-                          <div className="summary-icon github-color">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                            </svg>
-                          </div>
-                          <div className="summary-info">
-                            <span className="summary-label">GitHub</span>
-                            <span className="summary-value">
-                              {selectedStudent.github
-                                ? `${selectedStudent.github.public_repos} Repos`
-                                : 'Not Connected'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="summary-card">
-                          <div className="summary-icon hackerrank-color">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M12 0c1.285 0 9.75 4.886 10.392 6 .645 1.115.645 10.885 0 12S13.287 24 12 24s-9.75-4.885-10.395-6c-.641-1.115-.641-10.885 0-12C2.25 4.886 10.715 0 12 0zm2.295 6.799c-.141 0-.258.115-.258.258v3.875H9.963V6.908h.701c.141 0 .254-.115.254-.258 0-.094-.049-.176-.123-.221L9.223 4.92c-.049-.063-.141-.109-.226-.109-.084 0-.16.045-.207.107L7.11 6.43c-.072.045-.12.126-.12.218 0 .143.114.258.255.258h.704l.008 10.035c0 .145.111.258.254.258h4.021a.257.257 0 00.254-.258V10.79h4.073v6.164h-.7a.257.257 0 00-.255.257c0 .094.049.178.121.223l1.574 1.512c.047.062.141.107.225.107.084 0 .16-.045.209-.109l1.678-1.51c.072-.047.12-.127.12-.219 0-.143-.113-.258-.254-.258h-.703l-.007-10.035a.255.255 0 00-.254-.258h-4.024l-.008-.002z"/>
-                            </svg>
-                          </div>
-                          <div className="summary-info">
-                            <span className="summary-label">HackerRank</span>
-                            <span className="summary-value">
-                              {selectedStudent.hackerrank
-                                ? `${selectedStudent.hackerrank.total_score.toFixed(0)} Points`
-                                : 'Not Connected'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="mb-3 flex items-center gap-2">
+                      <Mic className="h-5 w-5 text-brand-coral" />
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        AI Mock Interview History
+                      </h3>
                     </div>
-
-                    {/* Show More Details Button */}
-                    {(selectedStudent.leetcode || selectedStudent.github || selectedStudent.hackerrank) && (
-                      <button
-                        className="show-more-button"
-                        onClick={() => setShowMore(!showMore)}
-                      >
-                        {showMore ? 'Show Less Details' : 'Show More Details'}
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
-                          style={{ transform: showMore ? 'rotate(180deg)' : 'none', transition: 'transform 0.3s' }}
-                        >
-                          <path
-                            d="M6 9l6 6 6-6"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    )}
-
-                    {/* Detailed Platform Stats */}
-                    {showMore && (
-                      <div className="detailed-stats">
-                        {/* LeetCode Details */}
-                        {selectedStudent.leetcode && (
-                          <div className="platform-details leetcode-section">
-                            <div className="platform-header">
-                              <div className="platform-title">
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M13.483 0a1.374 1.374 0 0 0-.961.438L7.116 6.226l-3.854 4.126a5.266 5.266 0 0 0-1.209 2.104 5.35 5.35 0 0 0-.125.513 5.527 5.527 0 0 0 .062 2.362 5.83 5.83 0 0 0 .349 1.017 5.938 5.938 0 0 0 1.271 1.818l4.277 4.193.039.038c2.248 2.165 5.852 2.133 8.063-.074l2.396-2.392c.54-.54.54-1.414.003-1.955a1.378 1.378 0 0 0-1.951-.003l-2.396 2.392a3.021 3.021 0 0 1-4.205.038l-.02-.019-4.276-4.193c-.652-.64-.972-1.469-.948-2.263a2.68 2.68 0 0 1 .066-.523 2.545 2.545 0 0 1 .619-1.164L9.13 8.114c1.058-1.134 3.204-1.27 4.43-.278l3.501 2.831c.593.48 1.461.387 1.94-.207a1.384 1.384 0 0 0-.207-1.943l-3.5-2.831c-.8-.647-1.766-1.045-2.774-1.202l2.015-2.158A1.384 1.384 0 0 0 13.483 0zm-2.866 12.815a1.38 1.38 0 0 0-1.38 1.382 1.38 1.38 0 0 0 1.38 1.382H20.79a1.38 1.38 0 0 0 1.38-1.382 1.38 1.38 0 0 0-1.38-1.382z"/>
-                                </svg>
-                                <h4>LeetCode Performance</h4>
-                                {isMockData(selectedStudent.leetcode.leetcode_username) && (
-                                  <span className="mock-badge" title="This is demo data for demonstration purposes">
-                                    Mock Data
-                                  </span>
-                                )}
-                              </div>
-                              <a
-                                href={selectedStudent.leetcode.profile_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="profile-link"
-                              >
-                                View Profile →
-                              </a>
+                    {selectedStudent.interviews.length > 0 ? (
+                      <div className="space-y-2">
+                        {selectedStudent.interviews.slice(0, 5).map((iv) => (
+                          <div
+                            key={iv.id}
+                            className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs"
+                          >
+                            <div className="flex items-center justify-between font-semibold">
+                              <span className="text-slate-900">
+                                {iv.target_role} ({iv.difficulty.toUpperCase()})
+                              </span>
+                              <Badge variant={iv.status === 'completed' ? 'success' : 'warning'}>
+                                {iv.status === 'completed'
+                                  ? `${iv.overall_score}/100`
+                                  : 'In Progress'}
+                              </Badge>
                             </div>
-                            <div className="stats-grid">
-                              <div className="stat-card">
-                                <span className="stat-label">Total Solved</span>
-                                <span className="stat-value">{selectedStudent.leetcode.total_solved}</span>
-                              </div>
-                              <div className="stat-card easy">
-                                <span className="stat-label">Easy</span>
-                                <span className="stat-value">{selectedStudent.leetcode.easy_solved}</span>
-                              </div>
-                              <div className="stat-card medium">
-                                <span className="stat-label">Medium</span>
-                                <span className="stat-value">{selectedStudent.leetcode.medium_solved}</span>
-                              </div>
-                              <div className="stat-card hard">
-                                <span className="stat-label">Hard</span>
-                                <span className="stat-value">{selectedStudent.leetcode.hard_solved}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Current Streak</span>
-                                <span className="stat-value">{selectedStudent.leetcode.current_streak} days</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Max Streak</span>
-                                <span className="stat-value">{selectedStudent.leetcode.max_streak} days</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Active Days</span>
-                                <span className="stat-value">{selectedStudent.leetcode.total_active_days}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Contest Rating</span>
-                                <span className="stat-value">{selectedStudent.leetcode.contest_rating || 'N/A'}</span>
-                              </div>
-                            </div>
-                            <p className="last-updated">Last updated: {formatDate(selectedStudent.leetcode.last_updated)}</p>
+                            {iv.summary && (
+                              <p className="mt-1 text-slate-600">{iv.summary}</p>
+                            )}
                           </div>
-                        )}
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        No mock interviews completed yet.
+                      </p>
+                    )}
+                  </div>
 
-                        {/* GitHub Details */}
-                        {selectedStudent.github && (
-                          <div className="platform-details github-section">
-                            <div className="platform-header">
-                              <div className="platform-title">
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                                </svg>
-                                <h4>GitHub Activity</h4>
-                                {isMockData(selectedStudent.github.github_username) && (
-                                  <span className="mock-badge" title="This is demo data for demonstration purposes">
-                                    Mock Data
-                                  </span>
-                                )}
+                  {(selectedStudent.leetcode ||
+                    selectedStudent.github ||
+                    selectedStudent.hackerrank ||
+                    selectedStudent.codeforces) && (
+                    <div>
+                      <Button
+                        variant="outline"
+                        className="w-full justify-between"
+                        onClick={() => setShowMore((prev) => !prev)}
+                      >
+                        <span>
+                          {showMore ? 'Hide Detailed Platform Stats' : 'Show Detailed Platform Stats'}
+                        </span>
+                        <ChevronDown
+                          className={cn('h-4 w-4 transition-transform', showMore && 'rotate-180')}
+                        />
+                      </Button>
+
+                      {showMore && (
+                        <div className="mt-4 space-y-4">
+                          {selectedStudent.leetcode && (
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <div className="mb-3 flex items-center justify-between">
+                                <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                                  <Sparkles className="h-4 w-4 text-amber-500" />
+                                  LeetCode Performance
+                                </h4>
+                                <a
+                                  href={selectedStudent.leetcode.profile_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-medium text-brand-teal hover:underline"
+                                >
+                                  View Profile &rarr;
+                                </a>
                               </div>
-                              <a
-                                href={selectedStudent.github.profile_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="profile-link"
-                              >
-                                View Profile →
-                              </a>
-                            </div>
-                            <div className="stats-grid">
-                              <div className="stat-card">
-                                <span className="stat-label">Public Repos</span>
-                                <span className="stat-value">{selectedStudent.github.public_repos}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Total Stars</span>
-                                <span className="stat-value">{selectedStudent.github.total_stars}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Total Forks</span>
-                                <span className="stat-value">{selectedStudent.github.total_forks}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Followers</span>
-                                <span className="stat-value">{selectedStudent.github.followers}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Following</span>
-                                <span className="stat-value">{selectedStudent.github.following}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Gists</span>
-                                <span className="stat-value">{selectedStudent.github.public_gists}</span>
-                              </div>
-                            </div>
-                            {selectedStudent.github.top_languages.length > 0 && (
-                              <div className="languages-section">
-                                <span className="languages-label">Top Languages:</span>
-                                <div className="languages-tags">
-                                  {selectedStudent.github.top_languages.map((lang, idx) => (
-                                    <span key={idx} className="language-tag">{lang}</span>
-                                  ))}
+                              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Total Solved</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.leetcode.total_solved}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-emerald-50 p-2.5">
+                                  <span className="text-emerald-700">Easy</span>
+                                  <p className="font-bold text-emerald-900">
+                                    {selectedStudent.leetcode.easy_solved}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-amber-50 p-2.5">
+                                  <span className="text-amber-700">Medium</span>
+                                  <p className="font-bold text-amber-900">
+                                    {selectedStudent.leetcode.medium_solved}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-red-50 p-2.5">
+                                  <span className="text-red-700">Hard</span>
+                                  <p className="font-bold text-red-900">
+                                    {selectedStudent.leetcode.hard_solved}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Current Streak</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.leetcode.current_streak} days
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Max Streak</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.leetcode.max_streak} days
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Active Days</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.leetcode.total_active_days}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Contest Rating</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.leetcode.contest_rating || 'N/A'}
+                                  </p>
                                 </div>
                               </div>
-                            )}
-                            <p className="last-updated">Last updated: {formatDate(selectedStudent.github.last_updated)}</p>
-                          </div>
-                        )}
-
-                        {/* HackerRank Details */}
-                        {selectedStudent.hackerrank && (
-                          <div className="platform-details hackerrank-section">
-                            <div className="platform-header">
-                              <div className="platform-title">
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M12 0c1.285 0 9.75 4.886 10.392 6 .645 1.115.645 10.885 0 12S13.287 24 12 24s-9.75-4.885-10.395-6c-.641-1.115-.641-10.885 0-12C2.25 4.886 10.715 0 12 0zm2.295 6.799c-.141 0-.258.115-.258.258v3.875H9.963V6.908h.701c.141 0 .254-.115.254-.258 0-.094-.049-.176-.123-.221L9.223 4.92c-.049-.063-.141-.109-.226-.109-.084 0-.16.045-.207.107L7.11 6.43c-.072.045-.12.126-.12.218 0 .143.114.258.255.258h.704l.008 10.035c0 .145.111.258.254.258h4.021a.257.257 0 00.254-.258V10.79h4.073v6.164h-.7a.257.257 0 00-.255.257c0 .094.049.178.121.223l1.574 1.512c.047.062.141.107.225.107.084 0 .16-.045.209-.109l1.678-1.51c.072-.047.12-.127.12-.219 0-.143-.113-.258-.254-.258h-.703l-.007-10.035a.255.255 0 00-.254-.258h-4.024l-.008-.002z"/>
-                                </svg>
-                                <h4>HackerRank Skills</h4>
-                                {isMockData(selectedStudent.hackerrank.hackerrank_username) && (
-                                  <span className="mock-badge" title="This is demo data for demonstration purposes">
-                                    Mock Data
-                                  </span>
-                                )}
-                              </div>
-                              <a
-                                href={selectedStudent.hackerrank.profile_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="profile-link"
-                              >
-                                View Profile →
-                              </a>
                             </div>
-                            <div className="stats-grid">
-                              <div className="stat-card">
-                                <span className="stat-label">Total Score</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.total_score.toFixed(1)}</span>
+                          )}
+
+                          {selectedStudent.github && (
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <div className="mb-3 flex items-center justify-between">
+                                <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                                  <FolderGit2 className="h-4 w-4 text-brand-obsidian" />
+                                  GitHub Activity
+                                </h4>
+                                <a
+                                  href={selectedStudent.github.profile_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-medium text-brand-teal hover:underline"
+                                >
+                                  View Profile &rarr;
+                                </a>
                               </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Level</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.level}</span>
+                              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Public Repos</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.public_repos}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Total Stars</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.total_stars}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Total Forks</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.total_forks}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Followers</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.followers}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Following</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.following}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Gists</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.github.public_gists}
+                                  </p>
+                                </div>
                               </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Total Badges</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.total_badges}</span>
+                              {selectedStudent.github.top_languages.length > 0 && (
+                                <div className="mt-3 flex flex-wrap gap-1.5">
+                                  {selectedStudent.github.top_languages.map((lang) => (
+                                    <Badge key={lang} variant="outline" className="text-[11px]">
+                                      {lang}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {selectedStudent.hackerrank && (
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <div className="mb-3 flex items-center justify-between">
+                                <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                  HackerRank Skills
+                                </h4>
+                                <a
+                                  href={selectedStudent.hackerrank.profile_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-medium text-brand-teal hover:underline"
+                                >
+                                  View Profile &rarr;
+                                </a>
                               </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Python Score</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.python_score.toFixed(1)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Python Stars</span>
-                                <span className="stat-value">{'⭐'.repeat(selectedStudent.hackerrank.python_stars)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Java Score</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.java_score.toFixed(1)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Java Stars</span>
-                                <span className="stat-value">{'⭐'.repeat(selectedStudent.hackerrank.java_stars)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">Problem Solving</span>
-                                <span className="stat-value">{selectedStudent.hackerrank.problem_solving_score.toFixed(1)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">PS Stars</span>
-                                <span className="stat-value">{'⭐'.repeat(selectedStudent.hackerrank.problem_solving_stars)}</span>
-                              </div>
-                              <div className="stat-card">
-                                <span className="stat-label">SQL Stars</span>
-                                <span className="stat-value">{'⭐'.repeat(selectedStudent.hackerrank.sql_stars)}</span>
+                              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Total Score</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.hackerrank.total_score.toFixed(1)}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Level / Badges</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.hackerrank.level} •{' '}
+                                    {selectedStudent.hackerrank.total_badges}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Python / Java Stars</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.hackerrank.python_stars}★ /{' '}
+                                    {selectedStudent.hackerrank.java_stars}★
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">PS / SQL Stars</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.hackerrank.problem_solving_stars}★ /{' '}
+                                    {selectedStudent.hackerrank.sql_stars}★
+                                  </p>
+                                </div>
                               </div>
                             </div>
-                            <p className="last-updated">Last updated: {formatDate(selectedStudent.hackerrank.last_updated)}</p>
-                          </div>
-                        )}
+                          )}
 
-                        {/* No Data Message */}
-                        {!selectedStudent.leetcode && !selectedStudent.github && !selectedStudent.hackerrank && (
-                          <div className="no-data-message">
-                            <p>This student hasn't connected any platform accounts yet.</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                          {selectedStudent.codeforces && (
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <div className="mb-3 flex items-center justify-between">
+                                <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                                  <Award className="h-4 w-4 text-indigo-600" />
+                                  Codeforces Competitive Programming
+                                </h4>
+                                <a
+                                  href={selectedStudent.codeforces.profile_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-medium text-brand-teal hover:underline"
+                                >
+                                  View Profile &rarr;
+                                </a>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Rating</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.codeforces.rating}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Max Rating</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.codeforces.max_rating}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Rank</span>
+                                  <p className="font-bold capitalize text-slate-900">
+                                    {selectedStudent.codeforces.rank}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Solved</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.codeforces.problems_solved}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg bg-slate-50 p-2.5">
+                                  <span className="text-muted-foreground">Contests</span>
+                                  <p className="font-bold text-slate-900">
+                                    {selectedStudent.codeforces.contests_attended}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
           </div>
-        )}
-      </main>
-    </div>
-  )
+        </div>
+      )}
+    </AppShell>
+  );
 }
-
-export default StudentAchievements

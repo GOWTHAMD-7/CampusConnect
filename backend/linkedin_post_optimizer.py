@@ -16,7 +16,7 @@ class LinkedInPostOptimizer:
         genai.configure(api_key=api_key)
         # use a stable model if available
         try:
-            self.model = genai.GenerativeModel('gemini-2.5-flash')
+            self.model = genai.GenerativeModel('gemini-3.5-flash-lite')
         except Exception:
             # fallback to a commonly available model name
             self.model = genai.GenerativeModel('gemini-1.5-flash')

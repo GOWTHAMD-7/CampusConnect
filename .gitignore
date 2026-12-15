@@ -1,3 +1,15 @@
-node_modules
-dist
+node_modules/
+dist/
+build/
 .env
+.env.local
+.env.*.local
+*.db
+*.sqlite
+__pycache__/
+*.pyc
+venv/
+.venv/
+.idea/
+.vscode/
+*.log

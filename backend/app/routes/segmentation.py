@@ -1,10 +1,12 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import JSONResponse
 import pandas as pd
 import os
 from pathlib import Path
 
-router = APIRouter()
+from app.auth import require_teacher
+
+router = APIRouter(dependencies=[Depends(require_teacher)])
 
 # Path to the default segmentation CSV
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
